@@ -22,6 +22,7 @@ export function LoginPage() {
     try {
       await fn();
     } catch (e) {
+      console.error('Prijava:', e);
       setError(authErrorMessage(e));
     } finally {
       setBusy(false);

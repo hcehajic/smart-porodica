@@ -4,7 +4,9 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  getRedirectResult,
   signInWithPopup,
+  signInWithRedirect,
   signOut as fbSignOut,
   updateProfile,
   type User,
@@ -36,6 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!auth) return;
+    // Završetak prijave preko preusmjeravanja; greške se vide u konzoli.
+    getRedirectResult(auth).catch((e) => console.error('Google prijava:', e));
     return onAuthStateChanged(auth, (u) => {
       setUser(u);
       if (!u) {
@@ -62,7 +66,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profile,
     loading,
     signInGoogle: async () => {
-      await signInWithPopup(auth!, new GoogleAuthProvider());
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      try {
+        await signInWithPopup(auth!, provider);
+      } catch (e) {
+        // Instalirana aplikacija (posebno na iPhoneu) često ne može otvoriti popup: idemo preko preusmjeravanja.
+        const code = (e as { code?: string })?.code ?? '';
+        if (code.includes('popup-blocked') || code.includes('operation-not-supported-in-this-environment')) {
+          await signInWithRedirect(auth!, provider);
+          return;
+        }
+        throw e;
+      }
     },
     signInEmail: async (email, password) => {
       await signInWithEmailAndPassword(auth!, email, password);
@@ -91,7 +107,16 @@ export function authErrorMessage(e: unknown): string {
   if (code.includes('email-already-in-use')) return 'Nalog s tim emailom već postoji. Prijavi se.';
   if (code.includes('weak-password')) return 'Lozinka mora imati najmanje 6 znakova.';
   if (code.includes('invalid-email')) return 'Email nije ispravan.';
-  if (code.includes('popup-closed')) return 'Prijava je prekinuta.';
+  if (code.includes('popup-closed') || code.includes('cancelled-popup')) return 'Prijava je prekinuta.';
+  if (code.includes('unauthorized-domain'))
+    return `Ova adresa (${location.hostname}) nije dozvoljena u Firebaseu. Dodaj je u Authentication → Settings → Authorized domains.`;
+  if (code.includes('operation-not-allowed'))
+    return 'Ovaj način prijave nije uključen u Firebaseu (Authentication → Sign-in method).';
+  if (code.includes('invalid-api-key') || code.includes('api-key-not-valid'))
+    return 'Firebase ključ (VITE_FIREBASE_API_KEY) na Vercelu nije tačan.';
+  if (code.includes('configuration-not-found') || code.includes('project-not-found'))
+    return 'Authentication nije pokrenut u Firebase projektu ili ključevi ne odgovaraju projektu.';
   if (code.includes('network')) return 'Nema interneta.';
-  return 'Nešto nije u redu. Pokušaj ponovo.';
+  if (code.includes('too-many-requests')) return 'Previše pokušaja. Sačekaj malo pa probaj ponovo.';
+  return `Nešto nije u redu (${code || 'nepoznata greška'}). Pokušaj ponovo.`;
 }
