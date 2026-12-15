@@ -1,6 +1,6 @@
 /**
  * Sve serverske funkcije u jednoj datoteci (Vercel: /api/<akcija>).
- * Jedna datoteka bez relativnih importa: Vercel je sigurno pravilno spakuje.
+ * Čisti JavaScript (ESM) bez relativnih importa, da ga Vercel pokrene bez prevođenja.
  *   POST /api/join-family      ulazak u porodicu kodom
  *   POST /api/notify-item      obavijest o novoj stavci na spisku
  *   GET  /api/cron-reminders   dnevni podsjetnici (Vercel Cron)
@@ -9,7 +9,6 @@ import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
-
 
 /**
  * Firebase Admin za Vercel funkcije.
@@ -20,21 +19,27 @@ function app() {
   if (getApps().length) return getApps()[0];
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!raw) throw new HttpError(500, 'FIREBASE_SERVICE_ACCOUNT nije podešen na Vercelu.');
-  return initializeApp({ credential: cert(JSON.parse(raw)) });
+  let account;
+  try {
+    account = JSON.parse(raw);
+  } catch {
+    throw new HttpError(500, 'FIREBASE_SERVICE_ACCOUNT na Vercelu nije ispravan JSON. Zalijepi cijeli sadržaj preuzete datoteke.');
+  }
+  return initializeApp({ credential: cert(account) });
 }
 
 const db = () => getFirestore(app());
 
 class HttpError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
+  status;
+  constructor(status, message) {
     super(message);
     this.status = status;
   }
 }
 
 /** Provjeri Firebase ID token iz zaglavlja Authorization i vrati uid. */
-async function requireUid(request: Request): Promise<string> {
+async function requireUid(request) {
   const header = request.headers.get('authorization') ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token) throw new HttpError(401, 'Nisi prijavljen.');
@@ -45,15 +50,15 @@ async function requireUid(request: Request): Promise<string> {
   }
 }
 
-async function requireMember(familyId: string, uid: string) {
+async function requireMember(familyId, uid) {
   const snap = await db().doc(`families/${familyId}/members/${uid}`).get();
   if (!snap.exists) throw new HttpError(403, 'Nisi član ove porodice.');
-  return snap.data() as { name: string; role: string };
+  return snap.data();
 }
 
 /** Pretvara grešku u JSON odgovor. */
-function handle(fn: (request: Request) => Promise<Response>) {
-  return async (request: Request) => {
+function handle(fn) {
+  return async (request) => {
     try {
       return await fn(request);
     } catch (e) {
@@ -64,20 +69,11 @@ function handle(fn: (request: Request) => Promise<Response>) {
   };
 }
 
-interface PushMessage {
-  title: string;
-  body: string;
-  /** Putanja u aplikaciji koja se otvori na dodir, npr. /kupovina?trgovina=bingo */
-  link: string;
-  /** Poruke s istim tagom zamjenjuju jedna drugu umjesto da se gomilaju. */
-  tag?: string;
-}
-
 /**
  * Pošalji obavijest na sve uređaje navedenih korisnika (uid).
  * Tokeni koje FCM odbije (npr. aplikacija obrisana) brišu se iz baze.
  */
-async function sendToUsers(uids: string[], msg: PushMessage) {
+async function sendToUsers(uids, msg) {
   const firestore = db();
   const devices = (await Promise.all(uids.map((uid) => firestore.collection(`users/${uid}/devices`).get()))).flatMap(
     (s) => s.docs,
@@ -87,7 +83,7 @@ async function sendToUsers(uids: string[], msg: PushMessage) {
   const origin = process.env.APP_URL ?? 'https://smart-porodica.vercel.app';
   const res = await getMessaging(app()).sendEach(
     devices.map((d) => ({
-      token: d.get('token') as string,
+      token: d.get('token'),
       webpush: {
         notification: {
           title: msg.title,
@@ -118,9 +114,9 @@ async function sendToUsers(uids: string[], msg: PushMessage) {
 const TONES = ['indigo', 'coral', 'sky', 'grape', 'mint', 'sun'];
 
 /** Ulazak u porodicu kodom pozivnice. Kod važi 48 sati i jednom. */
-const joinFamily = async (request: Request) => {
+const joinFamily = async (request) => {
   const uid = await requireUid(request);
-  const { code, name } = (await request.json()) as { code?: string; name?: string };
+  const { code, name } = (await request.json());
   if (!code || !name?.trim()) throw new HttpError(400, 'Upiši kod i svoje ime.');
 
   const firestore = db();
@@ -129,9 +125,9 @@ const joinFamily = async (request: Request) => {
     const invite = await tx.get(inviteRef);
     if (!invite.exists) throw new HttpError(404, 'Kod ne postoji. Provjeri da li je tačno prepisan.');
     if (invite.get('usedBy')) throw new HttpError(410, 'Ovaj kod je već iskorišten. Traži novi.');
-    if ((invite.get('expiresAt') as Timestamp).toMillis() < Date.now()) throw new HttpError(410, 'Kod je istekao. Traži novi.');
+    if ((invite.get('expiresAt')).toMillis() < Date.now()) throw new HttpError(410, 'Kod je istekao. Traži novi.');
 
-    const familyId = invite.get('familyId') as string;
+    const familyId = invite.get('familyId');
     const members = await tx.get(firestore.collection(`families/${familyId}/members`));
     const used = members.docs.map((d) => d.get('tone'));
     const tone = TONES.find((t) => !used.includes(t)) ?? TONES[members.size % TONES.length];
@@ -165,16 +161,16 @@ const QUIET_MS = 10 * 60 * 1000;
  * Javlja ostalima da je dodana stavka na spisak.
  * Najviše jedna obavijest u 10 minuta po trgovini, da ne zatrpava telefone.
  */
-const notifyItem = async (request: Request) => {
+const notifyItem = async (request) => {
   const uid = await requireUid(request);
-  const { familyId, storeId, name } = (await request.json()) as { familyId?: string; storeId?: string; name?: string };
+  const { familyId, storeId, name } = (await request.json());
   if (!familyId || !storeId || !name) throw new HttpError(400, 'Nedostaju podaci.');
   const me = await requireMember(familyId, uid);
 
   const firestore = db();
   const throttleRef = firestore.doc(`families/${familyId}/meta/notify-${storeId}`);
   const send = await firestore.runTransaction(async (tx) => {
-    const last = (await tx.get(throttleRef)).get('lastSentAt') as number | undefined;
+    const last = (await tx.get(throttleRef)).get('lastSentAt');
     if (last && Date.now() - last < QUIET_MS) return false;
     tx.set(throttleRef, { lastSentAt: Date.now() });
     return true;
@@ -186,7 +182,7 @@ const notifyItem = async (request: Request) => {
     firestore.collection(`families/${familyId}/members`).where('hasAccount', '==', true).get(),
   ]);
   const others = members.docs.map((d) => d.id).filter((id) => id !== uid);
-  const storeName = (store.get('name') as string) ?? 'kupovinu';
+  const storeName = (store.get('name')) ?? 'kupovinu';
 
   const result = await sendToUsers(others, {
     title: `Nova stavka za ${storeName}`,
@@ -206,11 +202,11 @@ function todayInSarajevo() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sarajevo' }).format(new Date()); // YYYY-MM-DD
 }
 
-function daysBetween(fromIso: string, toIso: string) {
+function daysBetween(fromIso, toIso) {
   return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86_400_000);
 }
 
-function formatDate(iso: string) {
+function formatDate(iso) {
   const [y, m, d] = iso.split('-').map(Number);
   return `${d}. ${m}. ${y}.`;
 }
@@ -219,7 +215,7 @@ function formatDate(iso: string) {
  * Pokreće ga Vercel Cron jednom dnevno (vercel.json).
  * Vercel šalje "Authorization: Bearer <CRON_SECRET>" kad je CRON_SECRET podešen.
  */
-const cronReminders = async (request: Request) => {
+const cronReminders = async (request) => {
   const secret = process.env.CRON_SECRET;
   if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) throw new HttpError(401, 'Zabranjeno.');
 
@@ -231,8 +227,8 @@ const cronReminders = async (request: Request) => {
   for (const d of docs.docs) {
     const familyRef = d.ref.parent.parent;
     if (!familyRef) continue;
-    const expiresOn = d.get('expiresOn') as string;
-    const sent = (d.get('remindersSent') as number[] | undefined) ?? [];
+    const expiresOn = d.get('expiresOn');
+    const sent = (d.get('remindersSent')) ?? [];
     const days = daysBetween(today, expiresOn);
     if (days < 0) continue;
 
@@ -241,12 +237,12 @@ const cronReminders = async (request: Request) => {
     if (due.length === 0) continue;
 
     const members = await familyRef.collection('members').get();
-    const ownerId = d.get('ownerId') as string;
+    const ownerId = d.get('ownerId');
     const owner = members.docs.find((m) => m.id === ownerId);
     const recipients = members.docs
       .filter((m) => m.get('hasAccount') && (m.id === ownerId || m.get('role') === 'admin'))
       .map((m) => m.id);
-    const who = ownerId === 'family' ? 'porodica' : ((owner?.get('name') as string) ?? '');
+    const who = ownerId === 'family' ? 'porodica' : ((owner?.get('name')) ?? '');
     const when = days === 0 ? 'ističe danas' : days === 1 ? 'ističe sutra' : `ističe za ${days} dana`;
 
     await sendToUsers(recipients, {
@@ -262,13 +258,13 @@ const cronReminders = async (request: Request) => {
   return Response.json({ today, checked: docs.size, notified });
 };
 
-const ROUTES: Record<string, { method: string; run: (request: Request) => Promise<Response> }> = {
+const ROUTES= {
   'join-family': { method: 'POST', run: joinFamily },
   'notify-item': { method: 'POST', run: notifyItem },
   'cron-reminders': { method: 'GET', run: cronReminders },
 };
 
-async function route(request: Request) {
+async function route(request) {
   const action = new URL(request.url).pathname.split('/').filter(Boolean).pop() ?? '';
   const r = ROUTES[action];
   if (!r) throw new HttpError(404, 'Nepoznata akcija.');

@@ -29,7 +29,7 @@ src/
   lib/        Firebase, prijava, podaci (Firestore ili probni), push
   ui/         kartice, 3D dugmad, avatari, zaglavlja, donji meni
   sw.ts       service worker: offline keš i push obavijesti
-api/[action].ts  Vercel funkcije: join-family, notify-item, cron-reminders
+api/[action].js  Vercel funkcije: join-family, notify-item, cron-reminders
 firestore.rules  pravila pristupa bazi
 public/icons  ikone aplikacije
 ```
