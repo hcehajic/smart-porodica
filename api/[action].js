@@ -5,10 +5,36 @@
  *   POST /api/notify-item      obavijest o novoj stavci na spisku
  *   GET  /api/cron-reminders   dnevni podsjetnici (Vercel Cron)
  */
-import { cert, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { getMessaging } from 'firebase-admin/messaging';
+
+/**
+ * firebase-admin se učitava tek unutar zahtjeva (ne na vrhu datoteke), da bi
+ * svaka greška pri učitavanju došla do aplikacije kao poruka, a ne kao
+ * FUNCTION_INVOCATION_FAILED bez objašnjenja.
+ */
+let A = null;
+async function loadAdmin() {
+  if (A) return A;
+  try {
+    const [appMod, authMod, fsMod, msgMod] = await Promise.all([
+      import('firebase-admin/app'),
+      import('firebase-admin/auth'),
+      import('firebase-admin/firestore'),
+      import('firebase-admin/messaging'),
+    ]);
+    A = {
+      cert: appMod.cert,
+      getApps: appMod.getApps,
+      initializeApp: appMod.initializeApp,
+      getAuth: authMod.getAuth,
+      getFirestore: fsMod.getFirestore,
+      FieldValue: fsMod.FieldValue,
+      getMessaging: msgMod.getMessaging,
+    };
+    return A;
+  } catch (e) {
+    throw new HttpError(500, `Server ne može učitati firebase-admin (Node ${process.version}): ${e instanceof Error ? e.message : e}`);
+  }
+}
 
 /**
  * Firebase Admin za Vercel funkcije.
@@ -16,7 +42,7 @@ import { getMessaging } from 'firebase-admin/messaging';
  * Postavke projekta → Servisni nalozi → Generiši novi privatni ključ).
  */
 function app() {
-  if (getApps().length) return getApps()[0];
+  if (A.getApps().length) return A.getApps()[0];
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!raw) throw new HttpError(500, 'FIREBASE_SERVICE_ACCOUNT nije podešen na Vercelu.');
   let account;
@@ -25,10 +51,14 @@ function app() {
   } catch {
     throw new HttpError(500, 'FIREBASE_SERVICE_ACCOUNT na Vercelu nije ispravan JSON. Zalijepi cijeli sadržaj preuzete datoteke.');
   }
-  return initializeApp({ credential: cert(account) });
+  try {
+    return A.initializeApp({ credential: A.cert(account) });
+  } catch (e) {
+    throw new HttpError(500, `FIREBASE_SERVICE_ACCOUNT nije prihvaćen: ${e instanceof Error ? e.message : e}`);
+  }
 }
 
-const db = () => getFirestore(app());
+const db = () => A.getFirestore(app());
 
 class HttpError extends Error {
   status;
@@ -44,7 +74,7 @@ async function requireUid(request) {
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token) throw new HttpError(401, 'Nisi prijavljen.');
   try {
-    return (await getAuth(app()).verifyIdToken(token)).uid;
+    return (await A.getAuth(app()).verifyIdToken(token)).uid;
   } catch {
     throw new HttpError(401, 'Prijava je istekla. Prijavi se ponovo.');
   }
@@ -81,7 +111,7 @@ async function sendToUsers(uids, msg) {
   if (devices.length === 0) return { sent: 0 };
 
   const origin = process.env.APP_URL ?? 'https://smart-porodica.vercel.app';
-  const res = await getMessaging(app()).sendEach(
+  const res = await A.getMessaging(app()).sendEach(
     devices.map((d) => ({
       token: d.get('token'),
       webpush: {
@@ -140,7 +170,7 @@ const joinFamily = async (request) => {
       hasAccount: true,
     });
     tx.set(firestore.doc(`users/${uid}`), { familyId, name: name.trim() }, { merge: true });
-    tx.update(inviteRef, { usedBy: uid, usedAt: FieldValue.serverTimestamp() });
+    tx.update(inviteRef, { usedBy: uid, usedAt: A.FieldValue.serverTimestamp() });
     return { familyId, admins };
   });
 
@@ -251,14 +281,22 @@ const cronReminders = async (request) => {
       link: '/dokumenti',
       tag: `doc-${d.id}`,
     });
-    await d.ref.update({ remindersSent: FieldValue.arrayUnion(...due) });
+    await d.ref.update({ remindersSent: A.FieldValue.arrayUnion(...due) });
     notified++;
   }
 
   return Response.json({ today, checked: docs.size, notified });
 };
 
-const ROUTES= {
+/** GET /api/health: provjera da server radi i da je Firebase podešen. */
+async function health() {
+  app();
+  await db().collection('families').limit(1).get();
+  return Response.json({ ok: true, node: process.version });
+}
+
+const ROUTES = {
+  health: { method: 'GET', run: health },
   'join-family': { method: 'POST', run: joinFamily },
   'notify-item': { method: 'POST', run: notifyItem },
   'cron-reminders': { method: 'GET', run: cronReminders },
@@ -269,7 +307,33 @@ async function route(request) {
   const r = ROUTES[action];
   if (!r) throw new HttpError(404, 'Nepoznata akcija.');
   if (request.method !== r.method) throw new HttpError(405, 'Pogrešna metoda.');
+  await loadAdmin();
   return r.run(request);
 }
 
-export default { fetch: handle(route) };
+const run = handle(route);
+
+/** Klasični Vercel Node handler (req, res); iznutra radimo s Web Request/Response. */
+export default async function handler(req, res) {
+  try {
+    const headers = new Headers();
+    for (const [k, v] of Object.entries(req.headers)) {
+      if (typeof v === 'string') headers.set(k, v);
+      else if (Array.isArray(v)) headers.set(k, v.join(', '));
+    }
+    const url = `https://${req.headers.host ?? 'localhost'}${req.url}`;
+    let body;
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      body = typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {});
+    }
+    const response = await run(new Request(url, { method: req.method, headers, body }));
+    res.statusCode = response.status;
+    res.setHeader('content-type', 'application/json; charset=utf-8');
+    res.end(await response.text());
+  } catch (e) {
+    console.error(e);
+    res.statusCode = 500;
+    res.setHeader('content-type', 'application/json; charset=utf-8');
+    res.end(JSON.stringify({ error: `Neočekivana greška: ${e instanceof Error ? e.message : e}` }));
+  }
+}
