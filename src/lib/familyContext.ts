@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { Tone } from '../ui/tone';
 import type { FamilyDocument, Member, ShoppingItem, Store } from './types';
 
 /** Sve što ekrani trebaju od podataka. Isto sučelje za probni način i za Firebase. */
@@ -16,6 +17,10 @@ export interface FamilyState {
   toggleItem: (id: string) => void;
   addDocument: (doc: Omit<FamilyDocument, 'id'>) => void;
   addChild: (name: string) => void;
+  addStore: (name: string, tone: Tone) => Promise<string>;
+  updateStore: (id: string, patch: { name?: string; tone?: Tone }) => void;
+  /** Briše radnju i sve njene stavke. */
+  deleteStore: (id: string) => void;
   createInvite: () => Promise<string>;
 }
 

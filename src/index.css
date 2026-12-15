@@ -28,14 +28,20 @@ body,
 }
 body {
   margin: 0;
+  overscroll-behavior-y: none;
   background: var(--color-ground);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
 }
-button {
+button,
+a,
+label {
   font-family: inherit;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* 3D površine: svijetli odsjaj gore, tamni rub dole, sjena */
@@ -43,7 +49,7 @@ button {
   .card-3d {
     background: #fff;
     border-radius: 24px;
-    box-shadow: 0 5px 0 #e3def5, 0 18px 32px rgb(60 40 140 / 0.12);
+    box-shadow: 0 4px 0 #e3def5, 0 12px 20px rgb(60 40 140 / 0.1);
   }
   .g3 {
     background: linear-gradient(150deg, var(--g-light) 0%, var(--g-base) 70%);
@@ -57,25 +63,46 @@ button {
   .g3-sky { --g-light: #8fd3ff; --g-base: #2e9bea; --g-dark: #1c70b3; }
   .g3-grape { --g-light: #c9a2ff; --g-base: #8a4fe0; --g-dark: #6533b0; }
 
+  /* Pritisak kao na pravo dugme: brzo utisne, mekano vrati. */
   .press {
-    transition: transform 0.12s, filter 0.12s;
-  }
-  .press:hover {
-    transform: translateY(-2px);
-    filter: brightness(1.05);
+    transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.4);
   }
   .press:active {
-    transform: translateY(3px);
+    transform: scale(0.95) translateY(2px);
+    transition-duration: 0.06s;
+  }
+  @media (hover: hover) {
+    .press:hover {
+      transform: translateY(-2px);
+    }
   }
 }
 
-@keyframes pulse-warn {
-  0%, 100% { box-shadow: 0 0 0 0 rgb(242 100 61 / 0.55); }
-  60% { box-shadow: 0 0 0 9px rgb(242 100 61 / 0); }
+/* Sve animacije koriste samo transform i opacity: glatko i na slabijim telefonima. */
+@keyframes ring {
+  0% { transform: scale(1); opacity: 0.6; }
+  100% { transform: scale(var(--ring-scale, 1.6)); opacity: 0; }
 }
-@keyframes ping-live {
-  0% { box-shadow: 0 0 0 0 rgb(34 176 122 / 0.6); }
-  100% { box-shadow: 0 0 0 10px rgb(34 176 122 / 0); }
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pop {
+  0% { opacity: 0; transform: scale(0.92); }
+  60% { opacity: 1; transform: scale(1.02); }
+  100% { transform: none; }
+}
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+@keyframes backdrop {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @keyframes wiggle {
   0%, 80%, 100% { transform: rotate(0); }
@@ -86,16 +113,34 @@ button {
 }
 @keyframes float {
   0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
-  50% { transform: translateY(-12px) rotate(calc(var(--r, 0deg) + 14deg)); }
+  50% { transform: translateY(-8px) rotate(calc(var(--r, 0deg) + 10deg)); }
 }
 @keyframes typing {
   0%, 100% { transform: translateY(0); opacity: 0.35; }
   50% { transform: translateY(-4px); opacity: 1; }
 }
-.anim-pulse { animation: pulse-warn 1.8s ease-out infinite; }
-.anim-ping { animation: ping-live 1.6s ease-out infinite; }
-.anim-wiggle { display: flex; transform-origin: 50% 10%; animation: wiggle 3.5s ease-in-out infinite; }
-.anim-float { animation: float 6s ease-in-out infinite; }
+.anim-pulse,
+.anim-ping {
+  position: relative;
+}
+.anim-pulse::after,
+.anim-ping::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: ring 2s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+}
+.anim-pulse::after { border: 2px solid rgb(242 100 61 / 0.7); --ring-scale: 1.25; }
+.anim-ping::after { background: rgb(34 176 122 / 0.5); --ring-scale: 2.6; }
+.anim-wiggle { display: flex; transform-origin: 50% 10%; animation: wiggle 5s ease-in-out infinite; }
+.anim-float { animation: float 8s ease-in-out infinite; will-change: transform; }
+.anim-rise { animation: rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.anim-screen { animation: fade-in 0.18s ease-out both; }
+.anim-pop { animation: pop 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.anim-sheet { animation: sheet-up 0.28s cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+.anim-backdrop { animation: backdrop 0.2s ease-out both; }
 .anim-typing { animation: typing 1s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {

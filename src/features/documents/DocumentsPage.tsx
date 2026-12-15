@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AnimatePresence, motion } from 'motion/react';
 import { daysUntil, SOON_DAYS } from '../../lib/dates';
 import { useFamily } from '../../lib/familyContext';
 import type { DocumentKind } from '../../lib/types';
@@ -34,9 +33,9 @@ export function DocumentsPage() {
           onClick={() => setParams(showForm ? {} : { novi: '1' })}
           className="press flex size-[46px] items-center justify-center rounded-2xl border-0 bg-white text-coral-dark shadow-[0_4px_0_#A8381A]"
         >
-          <motion.span animate={{ rotate: showForm ? 45 : 0 }} className="flex">
+          <span className="flex transition-transform duration-200" style={{ transform: showForm ? 'rotate(45deg)' : 'none' }}>
             <Icon name="plus" size={24} stroke={2.4} />
-          </motion.span>
+          </span>
         </button>)}
       </div>
 
@@ -57,7 +56,7 @@ export function DocumentsPage() {
         })}
       </div>
 
-      <AnimatePresence>{showForm && <NewDocumentForm onDone={() => setParams({})} />}</AnimatePresence>
+      {showForm && <NewDocumentForm onDone={() => setParams({})} />}
 
       {soon.length > 0 && (
         <Card delay={0.05} className="!pb-1.5 !pt-3">
@@ -98,11 +97,8 @@ function NewDocumentForm({ onDone }: { onDone: () => void }) {
   const field = 'h-12 w-full rounded-2xl border-0 bg-ground px-3.5 text-[15px] text-ink font-[inherit]';
 
   return (
-    <motion.form
-      initial={{ opacity: 0, height: 0 }}
-      animate={{ opacity: 1, height: 'auto' }}
-      exit={{ opacity: 0, height: 0 }}
-      className="card-3d flex flex-col gap-3 overflow-hidden p-4"
+    <form
+      className="card-3d anim-pop flex flex-col gap-3 p-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (!expiresOn) return;
@@ -139,6 +135,6 @@ function NewDocumentForm({ onDone }: { onDone: () => void }) {
       <button type="submit" className={`${g3('coral')} press h-12 rounded-2xl border-0 text-[15px] font-extrabold text-white`}>
         Sačuvaj
       </button>
-    </motion.form>
+    </form>
   );
 }

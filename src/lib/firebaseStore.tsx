@@ -10,6 +10,7 @@ import {
   setDoc,
   Timestamp,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { callApi, db } from './firebase';
 import { FamilyCtx, nextTone, randomCode, type FamilyState } from './familyContext';
@@ -51,7 +52,7 @@ export function FirebaseFamilyProvider({ familyId, uid, children }: { familyId: 
 
   const value = useMemo<FamilyState | null>(() => {
     const me = members.find((m) => m.id === uid);
-    if (!me || stores.length === 0) return null;
+    if (!me) return null;
     const f = doc(db!, 'families', familyId);
     return {
       mode: 'firebase',
@@ -78,6 +79,21 @@ export function FirebaseFamilyProvider({ familyId, uid, children }: { familyId: 
       },
       addChild: (name) => {
         void addDoc(collection(f, 'members'), { name, role: 'child', tone: nextTone(members), hasAccount: false });
+      },
+      addStore: async (name, tone) => {
+        const order = Math.max(-1, ...stores.map((s) => s.order ?? 0)) + 1;
+        const ref = doc(collection(f, 'stores'));
+        void setDoc(ref, { name, tone, order });
+        return ref.id;
+      },
+      updateStore: (id, patch) => {
+        void updateDoc(doc(f, 'stores', id), patch);
+      },
+      deleteStore: (id) => {
+        const batch = writeBatch(db!);
+        batch.delete(doc(f, 'stores', id));
+        items.filter((i) => i.storeId === id).forEach((i) => batch.delete(doc(f, 'items', i.id)));
+        void batch.commit();
       },
       createInvite: async () => {
         const code = randomCode();

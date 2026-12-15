@@ -26,6 +26,7 @@ export interface Store {
   id: string;
   name: string;
   tone: Tone;
+  order?: number;
 }
 
 export interface ShoppingItem {

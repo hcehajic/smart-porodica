@@ -94,7 +94,7 @@ export function HomePage() {
             </Link>
           ))}
         </div>
-        {latest && (
+        {latest && latestStore && (
           <div className="mt-3.5 flex items-center gap-2 text-[13px] text-muted">
             <LiveDot />
             {latestBy?.name} je dodao/la „{latest.name}“ u {latestStore?.name}

@@ -1,19 +1,13 @@
 import type { ReactNode } from 'react';
-import { motion } from 'motion/react';
 import { Icon, type IconName } from './Icon';
 import { g3, type Tone } from './tone';
 
 /** Bijela kartica s 3D rubom; ulijeće s malim zakašnjenjem. */
 export function Card({ children, delay = 0, className = '' }: { children: ReactNode; delay?: number; className?: string }) {
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 24, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ type: 'spring', stiffness: 260, damping: 22, delay }}
-      className={`card-3d p-4 ${className}`}
-    >
+    <section className={`card-3d anim-rise p-4 ${className}`} style={{ animationDelay: `${delay}s` }}>
       {children}
-    </motion.section>
+    </section>
   );
 }
 

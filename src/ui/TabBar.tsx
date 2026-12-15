@@ -23,7 +23,7 @@ export function TabBar() {
             isActive ? (
               <motion.span
                 layoutId="tab-active"
-                transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                transition={{ type: 'spring', stiffness: 600, damping: 42, mass: 0.6 }}
                 className={`${g3(t.tone)} flex h-12 items-center gap-1.5 rounded-[18px] px-3.5 text-[13px] font-extrabold text-white`}
               >
                 <Icon name={t.icon} size={20} />

@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AnimatePresence, MotionConfig } from 'motion/react';
+import { MotionConfig } from 'motion/react';
 import { AuthProvider, useAuth } from '../lib/auth';
 import { firebaseEnabled } from '../lib/firebase';
 import { FirebaseFamilyProvider, Loading } from '../lib/firebaseStore';
@@ -18,8 +18,10 @@ import { UpdatePrompt } from './UpdatePrompt';
 
 function AnimatedRoutes() {
   const location = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
   return (
-    <AnimatePresence mode="wait">
       <Routes location={location} key={location.pathname}>
         <Route path="/" element={<HomePage />} />
         <Route path="/dokumenti" element={<DocumentsPage />} />
@@ -27,7 +29,6 @@ function AnimatedRoutes() {
         <Route path="/porodica" element={<FamilyPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </AnimatePresence>
   );
 }
 

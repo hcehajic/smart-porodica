@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
 import { useFamily } from '../../lib/familyContext';
 import { auth } from '../../lib/firebase';
 import { enablePush, pushState, type PushState } from '../../lib/push';
@@ -9,6 +8,7 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { Screen } from '../../ui/Screen';
 import { g3, type Tone } from '../../ui/tone';
 import { inputCls } from '../onboarding/LoginPage';
+import { StoresSheet } from '../shopping/StoresSheet';
 
 const ROLE: Record<Role, string> = { admin: 'Admin', member: 'Član', child: 'Dijete' };
 
@@ -28,6 +28,7 @@ export function FamilyPage() {
   const [childName, setChildName] = useState('');
   const [showChildForm, setShowChildForm] = useState(false);
   const [push, setPush] = useState<PushState>('unsupported');
+  const [storesOpen, setStoresOpen] = useState(false);
   const admins = members.filter((m) => m.role === 'admin').length;
 
   useEffect(() => {
@@ -120,7 +121,7 @@ export function FamilyPage() {
           <div className="text-[17px] font-extrabold">Pozovi člana porodice</div>
           <div className="text-sm text-[#E6E3FF]">Pošalji kod. Važi 48 sati i može se iskoristiti jednom.</div>
           {code ? (
-            <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex items-center gap-2.5">
+            <div className="anim-pop flex items-center gap-2.5">
               <span className="flex-1 rounded-[14px] border-2 border-dashed border-white/40 bg-white/16 p-2.5 text-center text-[22px] font-extrabold tracking-[0.16em]">
                 {code.slice(0, 3)} · {code.slice(3)}
               </span>
@@ -131,7 +132,7 @@ export function FamilyPage() {
                 <Icon name="share" size={18} stroke={2.2} />
                 {copied ? 'Kopirano' : 'Pošalji'}
               </button>
-            </motion.div>
+            </div>
           ) : (
             <button
               disabled={busy}
@@ -147,7 +148,7 @@ export function FamilyPage() {
       <Card delay={0.15} className="!py-1">
         <div className="divide-y divide-line">
           <SettingRow icon="bell" tone="coral" label="Obavijesti" value={PUSH_LABEL[push]} onClick={onPush} />
-          <SettingRow icon="store" tone="mint" label="Naše trgovine" value={String(stores.length)} />
+          <SettingRow icon="store" tone="mint" label="Naše radnje" value={String(stores.length)} onClick={() => setStoresOpen(true)} />
           <SettingRow icon="shield" tone="sky" label="Ko šta vidi" value="Svi sve" />
         </div>
       </Card>
@@ -163,6 +164,8 @@ export function FamilyPage() {
           Obavijesti su blokirane u postavkama telefona. Uključi ih za Smart porodicu u Postavke → Obavijesti.
         </p>
       )}
+
+      {storesOpen && <StoresSheet onClose={() => setStoresOpen(false)} />}
 
       {mode === 'firebase' && (
         <button onClick={() => void auth?.signOut()} className="border-0 bg-transparent py-2 text-sm font-bold text-muted">
