@@ -36,7 +36,13 @@ export async function callApi<T = unknown>(path: string, body: unknown): Promise
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body),
   });
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  const text = await res.text();
+  let data: T & { error?: string };
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = { error: `Server je vratio grešku ${res.status}${text ? `: ${text.slice(0, 120)}` : ''}` } as T & { error?: string };
+  }
   if (!res.ok) throw new Error(data.error ?? `Greška ${res.status}`);
   return data;
 }
