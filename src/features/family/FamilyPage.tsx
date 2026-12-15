@@ -21,7 +21,7 @@ const PUSH_LABEL: Record<PushState, string> = {
 };
 
 export function FamilyPage() {
-  const { members, documents, me, isAdmin, familyName, mode, stores, createInvite, addChild } = useFamily();
+  const { members, isAdmin, familyName, mode, stores, createInvite, addChild, me, leaveFamily } = useFamily();
   const [code, setCode] = useState<string | null>(mode === 'local' ? 'K7P42Q' : null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -29,6 +29,8 @@ export function FamilyPage() {
   const [showChildForm, setShowChildForm] = useState(false);
   const [push, setPush] = useState<PushState>('unsupported');
   const [storesOpen, setStoresOpen] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [leaveError, setLeaveError] = useState('');
   const admins = members.filter((m) => m.role === 'admin').length;
 
   useEffect(() => {
@@ -71,20 +73,9 @@ export function FamilyPage() {
 
       <Card delay={0.05} className="mt-3 !py-1.5">
         <div className="divide-y divide-line">
-          {members.map((m) => {
-            const docs = documents.filter((d) => d.ownerId === m.id).length;
-            const sub = m.hasAccount ? `${m.id === me.id ? 'Ti · ' : ''}${docs} dokumenta` : 'Profil bez telefona';
-            return (
-              <div key={m.id} className="flex items-center gap-3 py-2">
-                <Avatar name={m.name} tone={m.tone} size={44} />
-                <div className="flex-1">
-                  <div className="text-[15px] font-bold">{m.name}</div>
-                  <div className="text-[13px] text-muted">{sub}</div>
-                </div>
-                {m.role === 'admin' ? <Badge>{ROLE[m.role]}</Badge> : <span className="text-xs font-bold text-muted">{ROLE[m.role]}</span>}
-              </div>
-            );
-          })}
+          {members.map((m) => (
+            <MemberRow key={m.id} memberId={m.id} />
+          ))}
         </div>
         {isAdmin &&
           (showChildForm ? (
@@ -168,9 +159,49 @@ export function FamilyPage() {
       {storesOpen && <StoresSheet onClose={() => setStoresOpen(false)} />}
 
       {mode === 'firebase' && (
-        <button onClick={() => void auth?.signOut()} className="border-0 bg-transparent py-2 text-sm font-bold text-muted">
-          Odjavi se
-        </button>
+        <div className="flex flex-col items-center gap-1">
+          {confirmLeave ? (
+            <div className="anim-pop flex w-full items-center gap-2 rounded-2xl bg-white p-3">
+              <span className="flex-1 text-sm font-semibold">Sigurno želiš napustiti porodicu?</span>
+              <button onClick={() => setConfirmLeave(false)} className="h-10 border-0 bg-transparent px-2 text-sm font-bold text-muted">
+                Ne
+              </button>
+              <button
+                onClick={async () => {
+                  const otherAdmins = members.filter((m) => m.role === 'admin' && m.id !== me.id);
+                  const otherAccounts = members.filter((m) => m.hasAccount && m.id !== me.id);
+                  if (me.role === 'admin' && otherAdmins.length === 0 && otherAccounts.length > 0) {
+                    setLeaveError('Ti si jedini admin. Prvo postavi nekog drugog za admina.');
+                    setConfirmLeave(false);
+                    return;
+                  }
+                  await leaveFamily();
+                }}
+                className="h-10 rounded-xl border-0 bg-coral px-3 text-sm font-extrabold text-white"
+              >
+                Napusti
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => {
+                setLeaveError('');
+                setConfirmLeave(true);
+              }}
+              className="border-0 bg-transparent py-2 text-sm font-bold text-warn-fg"
+            >
+              Napusti porodicu
+            </button>
+          )}
+          {leaveError && (
+            <p role="alert" className="m-0 rounded-xl bg-warn-bg px-3 py-2 text-sm font-semibold text-warn-fg">
+              {leaveError}
+            </p>
+          )}
+          <button onClick={() => void auth?.signOut()} className="border-0 bg-transparent py-2 text-sm font-bold text-muted">
+            Odjavi se
+          </button>
+        </div>
       )}
     </Screen>
   );
@@ -198,5 +229,73 @@ function SettingRow({
         <Icon name="chev" size={18} />
       </span>
     </button>
+  );
+}
+
+/** Red člana; admin na dodir otvara radnje (admin da/ne, ukloni iz porodice). */
+function MemberRow({ memberId }: { memberId: string }) {
+  const { members, documents, me, isAdmin, setRole, removeMember } = useFamily();
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const m = members.find((x) => x.id === memberId);
+  if (!m) return null;
+  const docs = documents.filter((d) => d.ownerId === m.id).length;
+  const sub = m.hasAccount ? `${m.id === me.id ? 'Ti · ' : ''}${docs} dokumenta` : 'Profil bez telefona';
+  const canManage = isAdmin && m.id !== me.id;
+
+  return (
+    <div className="py-2">
+      <div className="flex items-center gap-3">
+        <Avatar name={m.name} tone={m.tone} size={44} />
+        <div className="flex-1">
+          <div className="text-[15px] font-bold">{m.name}</div>
+          <div className="text-[13px] text-muted">{sub}</div>
+        </div>
+        {m.role === 'admin' ? <Badge>{ROLE[m.role]}</Badge> : <span className="text-xs font-bold text-muted">{ROLE[m.role]}</span>}
+        {canManage && (
+          <button
+            aria-label={`Uredi člana ${m.name}`}
+            aria-expanded={open}
+            onClick={() => {
+              setOpen(!open);
+              setConfirm(false);
+            }}
+            className="flex size-10 items-center justify-center rounded-xl border-0 bg-ground text-ink"
+          >
+            <Icon name={open ? 'close' : 'edit'} size={18} />
+          </button>
+        )}
+      </div>
+      {open && canManage && (
+        <div className="anim-pop mt-2 flex flex-wrap gap-2 pl-14">
+          {m.hasAccount && (
+            <button
+              onClick={() => {
+                setRole(m.id, m.role === 'admin' ? 'member' : 'admin');
+                setOpen(false);
+              }}
+              className="h-10 rounded-xl border-0 bg-ok-bg px-3 text-[13px] font-extrabold text-ok-fg"
+            >
+              {m.role === 'admin' ? 'Ukloni admina' : 'Postavi za admina'}
+            </button>
+          )}
+          {confirm ? (
+            <button
+              onClick={() => void removeMember(m.id)}
+              className="h-10 rounded-xl border-0 bg-coral px-3 text-[13px] font-extrabold text-white"
+            >
+              Da, ukloni {m.name}
+            </button>
+          ) : (
+            <button
+              onClick={() => setConfirm(true)}
+              className="h-10 rounded-xl border-0 bg-warn-bg px-3 text-[13px] font-extrabold text-warn-fg"
+            >
+              Ukloni iz porodice
+            </button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

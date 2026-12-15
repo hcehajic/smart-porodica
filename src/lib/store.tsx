@@ -70,6 +70,10 @@ export function LocalFamilyProvider({ children }: { children: ReactNode }) {
           ],
         })),
       createInvite: async () => 'K7P42Q',
+      removeMember: async (id) =>
+        setSaved((s) => ({ ...s, extraMembers: (s.extraMembers ?? []).filter((m) => m.id !== id) })),
+      setRole: () => undefined,
+      leaveFamily: async () => undefined,
       addStore: async (name, tone) => {
         const id = crypto.randomUUID();
         setSaved((s) => ({ ...s, stores: [...(s.stores ?? mock.stores), { id, name, tone }] }));

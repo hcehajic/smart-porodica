@@ -37,7 +37,9 @@ service cloud.firestore {
                           && get(/databases/$(database)/documents/families/$(fid)).data.createdBy == request.auth.uid
                           && request.resource.data.role == 'admin')
                       || isAdmin(fid);
-        allow update, delete: if isAdmin(fid);
+        allow update: if isAdmin(fid);
+        // Admin uklanja člana; svako može sam napustiti porodicu.
+        allow delete: if isAdmin(fid) || (signedIn() && mid == request.auth.uid);
       }
 
       match /documents/{docId} {

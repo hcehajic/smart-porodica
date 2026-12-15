@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   addDoc,
   collection,
+  deleteDoc,
+  deleteField,
   doc,
   onSnapshot,
   orderBy,
@@ -21,7 +23,7 @@ type WithTime<T> = Omit<T, 'addedAt'> & { addedAt?: Timestamp | null };
 /** Pravi podaci iz Firestorea, uživo za sve članove porodice. */
 export function FirebaseFamilyProvider({ familyId, uid, children }: { familyId: string; uid: string; children: ReactNode }) {
   const [familyName, setFamilyName] = useState('Naša porodica');
-  const [members, setMembers] = useState<Member[]>([]);
+  const [members, setMembers] = useState<Member[] | null>(null);
   const [documents, setDocuments] = useState<FamilyDocument[]>([]);
   const [stores, setStores] = useState<Store[]>([]);
   const [items, setItems] = useState<ShoppingItem[]>([]);
@@ -30,7 +32,14 @@ export function FirebaseFamilyProvider({ familyId, uid, children }: { familyId: 
     const f = doc(db!, 'families', familyId);
     const subs = [
       onSnapshot(f, (s) => setFamilyName((s.data()?.name as string) ?? 'Naša porodica')),
-      onSnapshot(collection(f, 'members'), (s) => setMembers(s.docs.map((d) => ({ ...(d.data() as Member), id: d.id })))),
+      onSnapshot(
+        collection(f, 'members'),
+        (s) => setMembers(s.docs.map((d) => ({ ...(d.data() as Member), id: d.id }))),
+        // Kad te admin ukloni, pravila ti zabrane čitanje: tretiraj to kao "nisi više član".
+        (e) => {
+          if (e.code === 'permission-denied') setMembers([]);
+        },
+      ),
       onSnapshot(collection(f, 'documents'), (s) =>
         setDocuments(s.docs.map((d) => ({ ...(d.data() as FamilyDocument), id: d.id }))),
       ),
@@ -50,7 +59,15 @@ export function FirebaseFamilyProvider({ familyId, uid, children }: { familyId: 
     return () => subs.forEach((u) => u());
   }, [familyId]);
 
+  const removed = members !== null && !members.some((m) => m.id === uid);
+
+  // Ako me admin uklonio iz porodice: brišemo vezu u profilu, pa se vraćam na izbor porodice.
+  useEffect(() => {
+    if (removed) void setDoc(doc(db!, 'users', uid), { familyId: deleteField() }, { merge: true });
+  }, [removed, uid]);
+
   const value = useMemo<FamilyState | null>(() => {
+    if (!members) return null;
     const me = members.find((m) => m.id === uid);
     if (!me) return null;
     const f = doc(db!, 'families', familyId);
@@ -94,6 +111,16 @@ export function FirebaseFamilyProvider({ familyId, uid, children }: { familyId: 
         batch.delete(doc(f, 'stores', id));
         items.filter((i) => i.storeId === id).forEach((i) => batch.delete(doc(f, 'items', i.id)));
         void batch.commit();
+      },
+      removeMember: async (id) => {
+        await deleteDoc(doc(f, 'members', id));
+      },
+      setRole: (id, role) => {
+        void updateDoc(doc(f, 'members', id), { role });
+      },
+      leaveFamily: async () => {
+        await deleteDoc(doc(f, 'members', uid));
+        await setDoc(doc(db!, 'users', uid), { familyId: deleteField() }, { merge: true });
       },
       createInvite: async () => {
         const code = randomCode();
