@@ -1,29 +1,20 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import * as mock from './mockData';
-import type { FamilyDocument, Member, ShoppingItem, Store } from './types';
+import { FamilyCtx, nextTone, type FamilyState } from './familyContext';
+import type { FamilyDocument, Member, ShoppingItem } from './types';
+
+export { useFamily } from './familyContext';
 
 /**
- * Privremeni lokalni sloj podataka (localStorage).
- * U fazi 2 ga zamjenjuje Firestore, a komponente ostaju iste jer koriste samo useFamily().
+ * Probni način: podaci samo na ovom uređaju (localStorage).
+ * Koristi se dok Firebase ključevi nisu podešeni.
  */
-interface FamilyState {
-  members: Member[];
-  documents: FamilyDocument[];
-  stores: Store[];
-  items: ShoppingItem[];
-  me: Member;
-  memberById: (id: string) => Member | undefined;
-  addItem: (storeId: string, name: string) => void;
-  toggleItem: (id: string) => void;
-  addDocument: (doc: Omit<FamilyDocument, 'id'>) => void;
-}
-
 const KEY = 'smart-porodica:v1';
-const Ctx = createContext<FamilyState | null>(null);
 
 interface Saved {
   items: ShoppingItem[];
   documents: FamilyDocument[];
+  extraMembers?: Member[];
 }
 
 function load(): Saved {
@@ -36,54 +27,50 @@ function load(): Saved {
   return { items: mock.items, documents: mock.documents };
 }
 
-export function FamilyProvider({ children }: { children: ReactNode }) {
+export function LocalFamilyProvider({ children }: { children: ReactNode }) {
   const [saved, setSaved] = useState<Saved>(load);
 
   useEffect(() => {
     localStorage.setItem(KEY, JSON.stringify(saved));
   }, [saved]);
 
-  const memberById = useCallback((id: string) => mock.members.find((m) => m.id === id), []);
-  const me = memberById(mock.currentMemberId)!;
-
-  const addItem = useCallback((storeId: string, name: string) => {
-    setSaved((s) => ({
-      ...s,
-      items: [
-        { id: crypto.randomUUID(), storeId, name, addedBy: mock.currentMemberId, addedAt: Date.now(), done: false },
-        ...s.items,
-      ],
-    }));
-  }, []);
-
-  const toggleItem = useCallback((id: string) => {
-    setSaved((s) => ({ ...s, items: s.items.map((i) => (i.id === id ? { ...i, done: !i.done } : i)) }));
-  }, []);
-
-  const addDocument = useCallback((doc: Omit<FamilyDocument, 'id'>) => {
-    setSaved((s) => ({ ...s, documents: [...s.documents, { ...doc, id: crypto.randomUUID() }] }));
-  }, []);
+  const members = useMemo(() => [...mock.members, ...(saved.extraMembers ?? [])], [saved.extraMembers]);
+  const memberById = useCallback((id: string) => members.find((m) => m.id === id), [members]);
+  const me = members.find((m) => m.id === mock.currentMemberId)!;
 
   const value = useMemo<FamilyState>(
     () => ({
-      members: mock.members,
+      mode: 'local',
+      familyName: 'Naša porodica',
+      members,
       stores: mock.stores,
       documents: saved.documents,
       items: saved.items,
       me,
+      isAdmin: true,
       memberById,
-      addItem,
-      toggleItem,
-      addDocument,
+      addItem: (storeId, name) =>
+        setSaved((s) => ({
+          ...s,
+          items: [
+            { id: crypto.randomUUID(), storeId, name, addedBy: me.id, addedAt: Date.now(), done: false },
+            ...s.items,
+          ],
+        })),
+      toggleItem: (id) => setSaved((s) => ({ ...s, items: s.items.map((i) => (i.id === id ? { ...i, done: !i.done } : i)) })),
+      addDocument: (doc) => setSaved((s) => ({ ...s, documents: [...s.documents, { ...doc, id: crypto.randomUUID() }] })),
+      addChild: (name) =>
+        setSaved((s) => ({
+          ...s,
+          extraMembers: [
+            ...(s.extraMembers ?? []),
+            { id: crypto.randomUUID(), name, role: 'child', tone: nextTone(members), hasAccount: false },
+          ],
+        })),
+      createInvite: async () => 'K7P42Q',
     }),
-    [saved, me, memberById, addItem, toggleItem, addDocument],
+    [saved, me, members, memberById],
   );
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
-}
-
-export function useFamily() {
-  const v = useContext(Ctx);
-  if (!v) throw new Error('useFamily mora biti unutar <FamilyProvider>');
-  return v;
+  return <FamilyCtx.Provider value={value}>{children}</FamilyCtx.Provider>;
 }

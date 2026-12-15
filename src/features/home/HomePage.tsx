@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { daysUntil, SOON_DAYS } from '../../lib/dates';
-import { useFamily } from '../../lib/store';
+import { useFamily } from '../../lib/familyContext';
 import { Avatar, Card, LiveDot } from '../../ui/bits';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Screen } from '../../ui/Screen';
@@ -15,7 +15,7 @@ function greeting() {
 }
 
 export function HomePage() {
-  const { me, members, documents, stores, items, memberById } = useFamily();
+  const { me, members, documents, stores, items, memberById, familyName } = useFamily();
   const soon = documents
     .filter((d) => daysUntil(d.expiresOn) <= SOON_DAYS)
     .sort((a, b) => a.expiresOn.localeCompare(b.expiresOn))
@@ -33,7 +33,7 @@ export function HomePage() {
           <div className="text-sm font-semibold text-[#E6E3FF]">
             {greeting()}, {me.name}
           </div>
-          <h1 className="m-0 mt-0.5 text-[28px] font-extrabold tracking-tight text-white">Naša porodica</h1>
+          <h1 className="m-0 mt-0.5 text-[28px] font-extrabold tracking-tight text-white">{familyName}</h1>
         </div>
         <button
           aria-label="Obavijesti"

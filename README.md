@@ -26,16 +26,22 @@ React + TypeScript + Vite, vite-plugin-pwa, Tailwind CSS, Motion. Backend (faza 
 src/
   app/        rute, baner za instalaciju, obavijest o novoj verziji
   features/   home, documents, shopping, family
-  lib/        tipovi, datumi, sloj podataka (trenutno localStorage s probnim podacima)
+  lib/        Firebase, prijava, podaci (Firestore ili probni), push
   ui/         kartice, 3D dugmad, avatari, zaglavlja, donji meni
+  sw.ts       service worker: offline keš i push obavijesti
+api/          Vercel funkcije: join-family, notify-item, cron-reminders
+server/       zajednički kod za funkcije (Firebase Admin)
+firestore.rules  pravila pristupa bazi
 public/icons  ikone aplikacije
 ```
 
 ## Status
 
-- [x] Faza 1: osnova, PWA, dizajn i četiri ekrana s probnim podacima
-- [ ] Faza 2: Firebase prijava, porodica i pozivnice
-- [ ] Faza 3: kupovina uživo i offline
-- [ ] Faza 4: dokumenti u bazi
-- [ ] Faza 5: push obavijesti i dnevni podsjetnici
-- [ ] Faza 6: objava na Vercel
+- [x] Faza 1: osnova, PWA, dizajn i četiri ekrana
+- [x] Faza 2: Firebase prijava, porodica, pozivnice, pravila baze
+- [x] Faza 3: kupovina uživo i offline
+- [x] Faza 4: dokumenti u bazi
+- [x] Faza 5: push obavijesti, Vercel funkcije, dnevni podsjetnici
+- [ ] Faza 6: objava na Vercel i proba na telefonima (vidi [SETUP.md](SETUP.md))
+
+Bez Firebase ključeva u `.env` aplikacija radi u probnom načinu s lokalnim podacima.

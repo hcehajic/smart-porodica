@@ -1,5 +1,5 @@
 import { daysUntil, formatDate, remainingLabel, SOON_DAYS } from '../../lib/dates';
-import { useFamily } from '../../lib/store';
+import { useFamily } from '../../lib/familyContext';
 import type { FamilyDocument } from '../../lib/types';
 import { Badge, IconTile } from '../../ui/bits';
 import { DOC_KINDS } from './docMeta';

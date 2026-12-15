@@ -1,0 +1,63 @@
+rules_version = '2';
+
+// Pravila pristupa: podaci porodice vidljivi su samo njenim članovima.
+// Zalijepi ovo u Firebase konzolu → Firestore Database → Rules → Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function memberPath(fid) { return /databases/$(database)/documents/families/$(fid)/members/$(request.auth.uid); }
+    function isMember(fid) { return signedIn() && exists(memberPath(fid)); }
+    function isAdmin(fid) { return isMember(fid) && get(memberPath(fid)).data.role == 'admin'; }
+
+    // Profil i uređaji (FCM tokeni) vidi i mijenja samo vlasnik.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+      match /devices/{deviceId} {
+        allow read, write: if signedIn() && request.auth.uid == uid;
+      }
+    }
+
+    // Pozivnice pravi admin; ulazak po kodu radi server (/api/join-family).
+    match /invites/{code} {
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && isAdmin(request.resource.data.familyId);
+      allow read, delete: if signedIn() && isAdmin(resource.data.familyId);
+    }
+
+    match /families/{fid} {
+      allow read: if isMember(fid);
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if isAdmin(fid);
+
+      match /members/{mid} {
+        allow read: if isMember(fid);
+        // Osnivač porodice upisuje sebe kao prvog admina; ostale dodaje admin.
+        allow create: if (signedIn() && mid == request.auth.uid
+                          && get(/databases/$(database)/documents/families/$(fid)).data.createdBy == request.auth.uid
+                          && request.resource.data.role == 'admin')
+                      || isAdmin(fid);
+        allow update, delete: if isAdmin(fid);
+      }
+
+      match /documents/{docId} {
+        allow read: if isMember(fid);
+        allow write: if isAdmin(fid);
+      }
+
+      match /stores/{storeId} {
+        allow read: if isMember(fid);
+        allow write: if isMember(fid);
+      }
+
+      match /items/{itemId} {
+        allow read, write: if isMember(fid);
+      }
+
+      // Pomoćni podaci servera (npr. kad je zadnja obavijest poslana).
+      match /meta/{docId} {
+        allow read: if isMember(fid);
+      }
+    }
+  }
+}

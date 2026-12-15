@@ -47,13 +47,13 @@ export function InstallBanner() {
     <AnimatePresence>
       {show && (
         <motion.div
-          initial={{ y: -120, opacity: 0 }}
+          initial={{ y: 120, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          exit={{ y: -120, opacity: 0 }}
+          exit={{ y: 120, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 300, damping: 26 }}
           role="dialog"
           aria-label="Instaliraj aplikaciju"
-          className="card-3d fixed inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-30 mx-auto flex max-w-[456px] items-center gap-3 p-3.5"
+          className="card-3d fixed inset-x-3 bottom-[calc(100px+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-[456px] items-center gap-3 p-3.5"
         >
           <span className={`${g3('indigo')} flex size-11 shrink-0 items-center justify-center rounded-[14px] text-white`}>
             <Icon name="download" stroke={2.2} />

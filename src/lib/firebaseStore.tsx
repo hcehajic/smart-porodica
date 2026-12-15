@@ -1,0 +1,105 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  addDoc,
+  collection,
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+} from 'firebase/firestore';
+import { callApi, db } from './firebase';
+import { FamilyCtx, nextTone, randomCode, type FamilyState } from './familyContext';
+import type { FamilyDocument, Member, ShoppingItem, Store } from './types';
+
+type WithTime<T> = Omit<T, 'addedAt'> & { addedAt?: Timestamp | null };
+
+/** Pravi podaci iz Firestorea, uživo za sve članove porodice. */
+export function FirebaseFamilyProvider({ familyId, uid, children }: { familyId: string; uid: string; children: ReactNode }) {
+  const [familyName, setFamilyName] = useState('Naša porodica');
+  const [members, setMembers] = useState<Member[]>([]);
+  const [documents, setDocuments] = useState<FamilyDocument[]>([]);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [items, setItems] = useState<ShoppingItem[]>([]);
+
+  useEffect(() => {
+    const f = doc(db!, 'families', familyId);
+    const subs = [
+      onSnapshot(f, (s) => setFamilyName((s.data()?.name as string) ?? 'Naša porodica')),
+      onSnapshot(collection(f, 'members'), (s) => setMembers(s.docs.map((d) => ({ ...(d.data() as Member), id: d.id })))),
+      onSnapshot(collection(f, 'documents'), (s) =>
+        setDocuments(s.docs.map((d) => ({ ...(d.data() as FamilyDocument), id: d.id }))),
+      ),
+      onSnapshot(query(collection(f, 'stores'), orderBy('order')), (s) =>
+        setStores(s.docs.map((d) => ({ ...(d.data() as Store), id: d.id }))),
+      ),
+      onSnapshot(collection(f, 'items'), (s) =>
+        setItems(
+          s.docs.map((d) => {
+            const data = d.data() as WithTime<ShoppingItem>;
+            // Dok server ne potvrdi vrijeme (npr. offline), uzimamo lokalno.
+            return { ...data, id: d.id, addedAt: data.addedAt?.toMillis() ?? Date.now() };
+          }),
+        ),
+      ),
+    ];
+    return () => subs.forEach((u) => u());
+  }, [familyId]);
+
+  const value = useMemo<FamilyState | null>(() => {
+    const me = members.find((m) => m.id === uid);
+    if (!me || stores.length === 0) return null;
+    const f = doc(db!, 'families', familyId);
+    return {
+      mode: 'firebase',
+      familyName,
+      members,
+      documents,
+      stores,
+      items,
+      me,
+      isAdmin: me.role === 'admin',
+      memberById: (id) => members.find((m) => m.id === id),
+      addItem: (storeId, name) => {
+        void addDoc(collection(f, 'items'), { storeId, name, addedBy: uid, addedAt: serverTimestamp(), done: false });
+        // Obavijest ostalima; ako nema interneta, preskače se (spisak se svejedno sinhronizuje).
+        void callApi('/api/notify-item', { familyId, storeId, name }).catch(() => undefined);
+      },
+      toggleItem: (id) => {
+        const it = items.find((i) => i.id === id);
+        if (!it) return;
+        void updateDoc(doc(f, 'items', id), { done: !it.done, doneBy: it.done ? null : uid, doneAt: serverTimestamp() });
+      },
+      addDocument: (d) => {
+        void addDoc(collection(f, 'documents'), { ...d, remindersSent: [], createdBy: uid, createdAt: serverTimestamp() });
+      },
+      addChild: (name) => {
+        void addDoc(collection(f, 'members'), { name, role: 'child', tone: nextTone(members), hasAccount: false });
+      },
+      createInvite: async () => {
+        const code = randomCode();
+        await setDoc(doc(db!, 'invites', code), {
+          familyId,
+          createdBy: uid,
+          expiresAt: Timestamp.fromMillis(Date.now() + 48 * 3600 * 1000),
+          usedBy: null,
+        });
+        return code;
+      },
+    };
+  }, [familyId, uid, familyName, members, documents, stores, items]);
+
+  if (!value) return <Loading />;
+  return <FamilyCtx.Provider value={value}>{children}</FamilyCtx.Provider>;
+}
+
+export function Loading() {
+  return (
+    <div className="flex h-full items-center justify-center" role="status" aria-label="Učitavanje">
+      <span className="g3 g3-indigo size-12 animate-bounce rounded-2xl" />
+    </div>
+  );
+}

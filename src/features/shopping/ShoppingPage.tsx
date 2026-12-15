@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
-import { useFamily } from '../../lib/store';
+import { useFamily } from '../../lib/familyContext';
 import type { ShoppingItem } from '../../lib/types';
 import { Avatar, Card, LiveDot, PageTitle, SectionLabel, TypingDots } from '../../ui/bits';
 import { Icon } from '../../ui/Icon';
@@ -9,7 +9,7 @@ import { Screen } from '../../ui/Screen';
 import { g3 } from '../../ui/tone';
 
 export function ShoppingPage() {
-  const { stores, items, addItem } = useFamily();
+  const { stores, items, addItem, mode } = useFamily();
   const [params, setParams] = useSearchParams();
   const storeId = params.get('trgovina') ?? stores[0].id;
   const store = stores.find((s) => s.id === storeId) ?? stores[0];
@@ -105,10 +105,12 @@ export function ShoppingPage() {
         )}
       </Card>
 
-      <div className="flex items-center gap-2 text-[13px] font-semibold text-muted">
-        <TypingDots />
-        Supruga upravo dodaje stavke…
-      </div>
+      {mode === 'local' && (
+        <div className="flex items-center gap-2 text-[13px] font-semibold text-muted">
+          <TypingDots />
+          Supruga upravo dodaje stavke…
+        </div>
+      )}
     </Screen>
   );
 }

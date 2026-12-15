@@ -12,7 +12,7 @@ export function UpdatePrompt() {
   return (
     <div
       role="status"
-      className="card-3d fixed inset-x-3 bottom-[calc(100px+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-[456px] items-center gap-3 p-3.5 text-sm font-semibold"
+      className="card-3d fixed inset-x-3 bottom-[calc(190px+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-[456px] items-center gap-3 p-3.5 text-sm font-semibold"
     >
       <span className="flex-1">Nova verzija je spremna.</span>
       <button onClick={() => setNeedRefresh(false)} className="h-10 border-0 bg-transparent px-2 font-bold text-muted">

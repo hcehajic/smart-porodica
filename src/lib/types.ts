@@ -7,7 +7,7 @@ export interface Member {
   name: string;
   role: Role;
   tone: Tone;
-  /** Ima li član svoj nalog i telefon (djeca često nemaju). */
+  /** Ima li član svoj nalog i telefon (djeca često nemaju). Za članove s nalogom id = Firebase uid. */
   hasAccount: boolean;
 }
 

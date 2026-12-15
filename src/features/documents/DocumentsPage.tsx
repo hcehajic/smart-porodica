@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { daysUntil, SOON_DAYS } from '../../lib/dates';
-import { useFamily } from '../../lib/store';
+import { useFamily } from '../../lib/familyContext';
 import type { DocumentKind } from '../../lib/types';
 import { Card, PageTitle, SectionLabel } from '../../ui/bits';
 import { Icon } from '../../ui/Icon';
@@ -12,7 +12,7 @@ import { DocRow } from './DocRow';
 import { DOC_KINDS } from './docMeta';
 
 export function DocumentsPage() {
-  const { members, documents } = useFamily();
+  const { members, documents, isAdmin } = useFamily();
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState<string>('all');
   const showForm = params.get('novi') === '1';
@@ -29,7 +29,7 @@ export function DocumentsPage() {
     <Screen tone="coral" heroHeight={190}>
       <div className="flex items-center justify-between">
         <PageTitle>Dokumenti</PageTitle>
-        <button
+        {isAdmin && (<button
           aria-label="Dodaj dokument"
           onClick={() => setParams(showForm ? {} : { novi: '1' })}
           className="press flex size-[46px] items-center justify-center rounded-2xl border-0 bg-white text-coral-dark shadow-[0_4px_0_#A8381A]"
@@ -37,7 +37,7 @@ export function DocumentsPage() {
           <motion.span animate={{ rotate: showForm ? 45 : 0 }} className="flex">
             <Icon name="plus" size={24} stroke={2.4} />
           </motion.span>
-        </button>
+        </button>)}
       </div>
 
       <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
