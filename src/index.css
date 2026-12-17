@@ -1,4 +1,12 @@
-@import 'tailwindcss';
+/* Tailwind samo za ekran prijave (bez globalnog reseta, da ne dira izgled ostatka aplikacije). */
+@layer theme, gn, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+/* Izgled aplikacije (ispod Tailwinda, da ekran prijave izgleda kao ranije). */
+@import './gnijezdo.css' layer(gn);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@source './features/onboarding/LoginPage.tsx';
+@source './ui/*.tsx';
+@source './app/*.tsx';
 
 @theme {
   --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
@@ -21,27 +29,22 @@
   --color-ok-fg: #11734f;
 }
 
-html,
-body,
-#root {
-  height: 100%;
-}
-body {
-  margin: 0;
-  overscroll-behavior-y: none;
+/* Ekran prijave zadržava svoj raniji izgled. */
+.login-root {
+  min-height: 100dvh;
   background: var(--color-ground);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  -webkit-tap-highlight-color: transparent;
 }
-button,
-a,
-label {
+.login-root button,
+.login-root a,
+.login-root label {
   font-family: inherit;
   cursor: pointer;
   touch-action: manipulation;
-  -webkit-user-select: none;
-  user-select: none;
+}
+.login-root input {
+  font-family: inherit;
 }
 
 /* 3D površine: svijetli odsjaj gore, tamni rub dole, sjena */
@@ -147,5 +150,22 @@ label {
   *, *::before, *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* Ranije je ekran prijave imao Tailwind reset; ovo ga zamjenjuje samo za taj ekran. */
+@layer gn {
+  .login-root {
+    line-height: 1.5;
+  }
+  .login-root :where(h1, h2, p, form, label) {
+    margin: 0;
+  }
+  .login-root :where(h1, h2) {
+    font-family: inherit;
+    line-height: inherit;
+  }
+  .login-root :where(button, input) {
+    line-height: inherit;
   }
 }

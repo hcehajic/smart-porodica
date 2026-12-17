@@ -1,13 +1,17 @@
 rules_version = '2';
 
 // Pravila pristupa: podaci porodice vidljivi su samo njenim članovima.
-// Zalijepi ovo u Firebase konzolu → Firestore Database → Rules → Publish.
+// Server ih sam postavlja (/api/sync-rules) kad se aplikacija prvi put otvori nakon nove verzije.
+// Ručno: Firebase konzola → Firestore Database → Rules → zalijepi ovo → Publish.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function memberPath(fid) { return /databases/$(database)/documents/families/$(fid)/members/$(request.auth.uid); }
     function isMember(fid) { return signedIn() && exists(memberPath(fid)); }
-    function isAdmin(fid) { return isMember(fid) && get(memberPath(fid)).data.role == 'admin'; }
+    function role(fid) { return get(memberPath(fid)).data.role; }
+    function isAdmin(fid) { return isMember(fid) && role(fid) == 'admin'; }
+    // Odrasli = admin ili član (ne dijete ni gost).
+    function isAdult(fid) { return isMember(fid) && role(fid) in ['admin', 'member']; }
 
     // Profil i uređaji (FCM tokeni) vidi i mijenja samo vlasnik.
     match /users/{uid} {
@@ -17,7 +21,7 @@ service cloud.firestore {
       }
     }
 
-    // Pozivnice pravi admin; ulazak po kodu radi server (/api/join-family).
+    // Kod porodice pravi admin; ulazak po kodu radi server (/api/join-family).
     match /invites/{code} {
       allow create: if signedIn()
         && request.resource.data.createdBy == request.auth.uid
@@ -28,37 +32,41 @@ service cloud.firestore {
     match /families/{fid} {
       allow read: if isMember(fid);
       allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
-      allow update, delete: if isAdmin(fid);
+      allow update: if isAdult(fid);
+      allow delete: if isAdmin(fid);
 
       match /members/{mid} {
         allow read: if isMember(fid);
-        // Osnivač porodice upisuje sebe kao prvog admina; ostale dodaje admin.
+        // Osnivač porodice upisuje sebe kao prvog admina; ostale (djecu) dodaju odrasli.
         allow create: if (signedIn() && mid == request.auth.uid
                           && get(/databases/$(database)/documents/families/$(fid)).data.createdBy == request.auth.uid
                           && request.resource.data.role == 'admin')
-                      || isAdmin(fid);
-        allow update: if isAdmin(fid);
+                      || isAdmin(fid)
+                      || (isAdult(fid) && request.resource.data.role in ['child', 'guest']);
+        // Svako mijenja svoj profil; odrasli mijenjaju djecu; uloge mijenja samo admin.
+        allow update: if isAdmin(fid)
+                      || (isMember(fid) && mid == request.auth.uid && request.resource.data.role == resource.data.role)
+                      || (isAdult(fid) && resource.data.role in ['child', 'guest'] && request.resource.data.role == resource.data.role);
         // Admin uklanja člana; svako može sam napustiti porodicu.
         allow delete: if isAdmin(fid) || (signedIn() && mid == request.auth.uid);
       }
 
-      match /documents/{docId} {
-        allow read: if isMember(fid);
-        allow write: if isAdmin(fid);
-      }
+      // Dokumenti, vozila, računi i garancije: samo odrasli.
+      match /documents/{id} { allow read, write: if isAdult(fid); }
+      match /doc_images/{id} { allow read, write: if isAdult(fid); }
+      match /vehicles/{id} { allow read, write: if isAdult(fid); }
+      match /vehicle_deadlines/{id} { allow read, write: if isAdult(fid); }
+      match /vehicle_costs/{id} { allow read, write: if isAdult(fid); }
+      match /bills/{id} { allow read, write: if isAdult(fid); }
+      match /warranties/{id} { allow read, write: if isAdult(fid); }
 
-      match /stores/{storeId} {
-        allow read: if isMember(fid);
-        allow write: if isMember(fid);
-      }
+      // Pomoćni podaci servera.
+      match /meta/{id} { allow read: if isMember(fid); }
 
-      match /items/{itemId} {
-        allow read, write: if isMember(fid);
-      }
-
-      // Pomoćni podaci servera (npr. kad je zadnja obavijest poslana).
-      match /meta/{docId} {
-        allow read: if isMember(fid);
+      // Sve ostalo (kalendar, kupovina, djeca, zadaci, ljubimci, putovanja, kontakti...): svi članovi.
+      match /{table}/{id} {
+        allow read, write: if isMember(fid)
+          && !(table in ['members', 'documents', 'doc_images', 'vehicles', 'vehicle_deadlines', 'vehicle_costs', 'bills', 'warranties', 'meta']);
       }
     }
   }

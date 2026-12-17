@@ -1,6 +1,6 @@
 # Smart porodica
 
-Porodična web aplikacija (PWA): dokumenti i rokovi isteka, zajednički spisak za kupovinu po trgovinama i članovi porodice. Instalira se na telefon s početnog ekrana i šalje obavijesti.
+Porodična web aplikacija (PWA) s izgledom i funkcijama aplikacije Gnijezdo: Danas, kalendar s vožnjama, kupovina po spiskovima, porodica (dokumenti, vozila, članovi), djeca (njega bebe, rast, vrtić, škola), kućni zadaci s bodovima, računi, garancije, ljubimci, putovanja, hitna kartica i kontakti. Instalira se na telefon s početnog ekrana i šalje obavijesti.
 
 - Tehnička specifikacija: https://claude.ai/artifact/Sfmuar6mjiSnd62YyRspXA
 - UI prijedlog: https://claude.ai/artifact/L19YGLEPsk37tdqcQqWkdM
@@ -24,15 +24,21 @@ React + TypeScript + Vite, vite-plugin-pwa, Tailwind CSS, Motion. Backend (faza 
 
 ```
 src/
-  app/        rute, baner za instalaciju, obavijest o novoj verziji
-  features/   home, documents, shopping, family
-  lib/        Firebase, prijava, podaci (Firestore ili probni), push
-  ui/         kartice, 3D dugmad, avatari, zaglavlja, donji meni
-  sw.ts       service worker: offline keš i push obavijesti
-api/[action].js  Vercel funkcije: join-family, notify-item, cron-reminders
-firestore.rules  pravila pristupa bazi
-public/icons  ikone aplikacije
+  app/App.jsx      rute i redoslijed: prijava → porodica → aplikacija
+  features/        ekrani (home, calendar, shopping, family, vehicle, kids, chores,
+                   bills, warranties, pets, trips, emergency, more, settings, onboarding)
+  lib/api.js       svi podaci: Firebase (Firestore + Auth) ili probni način
+  lib/session.jsx  prijavljeni korisnik, porodica, članovi; useTable(tabela)
+  lib/push.js      push obavijesti (Firebase Cloud Messaging)
+  lib/demoBackend.js  probni podaci (bez ključeva ili s ?demo u adresi)
+  ui/kit.jsx       ikone, kartice, donji meni, sheet, toast
+  gnijezdo.css     izgled aplikacije
+  features/onboarding/LoginPage.tsx  ekran prijave (Tailwind, isti kao ranije)
+api/[action].js    Vercel funkcije: join-family, notify, push-members, sync-rules, cron-reminders
+firestore.rules    pravila baze (server ih sam postavi preko /api/sync-rules)
 ```
+
+Lokalna proba s Firebase emulatorom: `VITE_FIREBASE_EMULATOR=1` uz lažne ključeve.
 
 ## Status
 
@@ -41,6 +47,7 @@ public/icons  ikone aplikacije
 - [x] Faza 3: kupovina uživo i offline
 - [x] Faza 4: dokumenti u bazi
 - [x] Faza 5: push obavijesti, Vercel funkcije, dnevni podsjetnici
-- [ ] Faza 6: objava na Vercel i proba na telefonima (vidi [SETUP.md](SETUP.md))
+- [x] Faza 6: izgled i funkcije Gnijezda (prijava ostala ista)
+- [ ] Faza 7: objava na Vercel i proba na telefonima (vidi [SETUP.md](SETUP.md))
 
 Bez Firebase ključeva u `.env` aplikacija radi u probnom načinu s lokalnim podacima.
